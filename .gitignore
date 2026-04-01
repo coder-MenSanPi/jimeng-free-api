@@ -1,0 +1,5 @@
+auth_state/
+output/
+__pycache__/
+*.pyc
+.env

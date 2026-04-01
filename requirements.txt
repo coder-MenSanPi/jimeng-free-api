@@ -1,0 +1,8 @@
+playwright
+click
+fastapi
+uvicorn[standard]
+aiofiles
+httpx
+python-multipart
+python-dotenv

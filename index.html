@@ -1,0 +1,1549 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>文生图批量工作台</title>
+<style>
+/* 导入视觉资产样式 */
+.import-zone{
+  border:2px dashed var(--border);border-radius:8px;padding:16px;text-align:center;
+  cursor:pointer;transition:all .2s;position:relative;margin-bottom:16px;
+}
+.import-zone:hover{border-color:var(--accent);background:rgba(99,102,241,.05)}
+.import-zone input{display:none}
+.import-zone .placeholder{color:var(--muted);font-size:13px}
+.import-zone .placeholder .big{font-size:28px;display:block;margin-bottom:6px}
+
+/* 匹配页面样式 */
+.match-page{display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:var(--bg);z-index:1000;overflow-y:auto}
+.match-header{position:sticky;top:0;background:var(--surface);border-bottom:1px solid var(--border);padding:16px 24px;display:flex;align-items:center;justify-content:space-between;z-index:10}
+.match-header h2{font-size:18px;font-weight:700;margin:0}
+.match-content{padding:24px;max-width:1400px;margin:0 auto}
+
+/* 资产卡片 */
+.asset-card{
+  background:var(--surface);border:1px solid var(--border);border-radius:12px;
+  padding:16px;margin-bottom:16px;position:relative;
+}
+.asset-card.selected{border-color:var(--accent);background:rgba(99,102,241,.05)}
+.asset-card-header{display:flex;align-items:flex-start;gap:12px;margin-bottom:12px}
+.asset-type-badge{
+  padding:3px 10px;border-radius:12px;font-size:11px;font-weight:600;flex-shrink:0;
+}
+.badge-person{background:rgba(99,102,241,.15);color:var(--accent)}
+.badge-scene{background:rgba(34,197,94,.15);color:var(--green)}
+.asset-name{font-size:15px;font-weight:600;margin-bottom:4px}
+.asset-desc{font-size:12px;color:var(--muted);line-height:1.6;max-height:60px;overflow:hidden;flex:1}
+.asset-desc.expanded{max-height:none}
+.asset-expand{color:var(--accent);font-size:12px;cursor:pointer;margin-top:4px}
+
+/* 快速选择栏 */
+.quick-select-bar{
+  background:var(--surface2);border-radius:8px;padding:12px 16px;
+  margin-bottom:16px;display:flex;align-items:center;gap:16px;flex-wrap:wrap;
+}
+.quick-select-bar label{font-size:12px;color:var(--muted);font-weight:600}
+.quick-select-bar .tags{display:flex;flex-wrap:wrap;gap:6px}
+.quick-select-bar .tag{font-size:11px;padding:4px 10px}
+
+/* 资产选项行 */
+.asset-options{
+  display:grid;grid-template-columns:repeat(3,1fr);gap:12px;
+  padding-top:12px;border-top:1px solid var(--border);margin-top:12px;
+}
+.asset-option-group label{display:block;font-size:11px;color:var(--muted);margin-bottom:6px;font-weight:600}
+.asset-option-group select{width:100%;padding:6px 10px;font-size:12px;background:var(--surface2);border:1px solid var(--border);border-radius:6px;color:var(--text)}
+.asset-option-group select:focus{border-color:var(--accent);outline:none}
+.asset-option-group input.custom-input{
+  width:100%;padding:5px 8px;font-size:11px;background:var(--surface2);border:1px solid var(--border);
+  border-radius:6px;color:var(--text);margin-top:6px;
+}
+.asset-option-group input.custom-input:focus{border-color:var(--accent);outline:none}
+.asset-option-group input.custom-input::placeholder{color:var(--muted)}
+
+/* 批量设置自定义输入框 */
+.field input.custom-input{
+  width:100%;padding:6px 10px;font-size:12px;background:var(--surface2);border:1px solid var(--border);
+  border-radius:6px;color:var(--text);margin-top:6px;
+}
+.field input.custom-input:focus{border-color:var(--accent);outline:none}
+.field input.custom-input::placeholder{color:var(--muted)}
+
+/* 批量操作栏 */
+.batch-actions{
+  position:fixed;bottom:0;left:0;right:0;background:var(--surface);
+  border-top:1px solid var(--border);padding:16px 24px;display:flex;
+  align-items:center;gap:12px;justify-content:center;z-index:10;
+}
+.batch-actions .stats{font-size:13px;color:var(--muted);margin-right:16px}
+.batch-actions .stats strong{color:var(--text)}
+</style>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --bg:#0f1117;--surface:#1a1d27;--surface2:#232733;--border:#2e3345;
+  --text:#e4e6ef;--muted:#8b8fa3;--accent:#6366f1;--accent-hover:#818cf8;
+  --green:#22c55e;--red:#ef4444;--orange:#f59e0b;
+  --radius:10px;
+}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:var(--bg);color:var(--text);min-height:100vh}
+.app{max-width:1400px;margin:0 auto;padding:24px}
+h1{font-size:24px;font-weight:700;margin-bottom:4px}
+.subtitle{color:var(--muted);font-size:14px;margin-bottom:24px}
+.layout{display:grid;grid-template-columns:400px 1fr;gap:24px;align-items:start}
+@media(max-width:900px){.layout{grid-template-columns:1fr}}
+
+.panel{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:20px}
+.panel-title{font-size:15px;font-weight:600;margin-bottom:14px;display:flex;align-items:center;gap:8px}
+.panel-title .icon{font-size:18px}
+
+.field{margin-bottom:16px}
+.field label{display:block;font-size:13px;font-weight:500;color:var(--muted);margin-bottom:6px}
+textarea,input[type=text],input[type=number],select{
+  width:100%;padding:10px 12px;background:var(--surface2);border:1px solid var(--border);
+  border-radius:8px;color:var(--text);font-size:14px;outline:none;transition:border-color .2s;
+}
+textarea:focus,input:focus,select:focus{border-color:var(--accent)}
+textarea{resize:vertical;min-height:70px;font-family:inherit}
+
+/* 图片类型选择 */
+.type-selector{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.type-btn{
+  padding:16px 12px;border-radius:10px;border:2px solid var(--border);
+  background:var(--surface2);color:var(--muted);
+  font-size:14px;font-weight:600;cursor:pointer;
+  transition:all .2s;text-align:center;display:flex;flex-direction:column;
+  align-items:center;gap:6px;
+}
+.type-btn .type-icon{font-size:26px}
+.type-btn:hover{border-color:var(--accent);color:var(--text)}
+.type-btn.active{
+  border-color:var(--accent);
+  background:rgba(99,102,241,.12);
+  color:var(--accent);
+}
+
+/* 单选参数组 */
+.option-section{margin-bottom:18px}
+.option-section:last-child{margin-bottom:0}
+.option-title{
+  font-size:12px;font-weight:600;color:var(--muted);
+  margin-bottom:8px;text-transform:uppercase;letter-spacing:.5px;
+}
+.tags{display:flex;flex-wrap:wrap;gap:6px}
+.tag{
+  padding:5px 12px;font-size:12px;border-radius:20px;cursor:pointer;
+  background:var(--surface2);border:1px solid var(--border);color:var(--muted);
+  transition:all .15s;user-select:none;
+}
+.tag:hover{border-color:var(--accent);color:var(--text)}
+.tag.active{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:500}
+
+/* 自定义输入 */
+.custom-input{
+  margin-top:8px;padding:7px 10px;font-size:12px;
+  border-radius:8px;border:1px solid var(--border);
+  background:var(--surface2);color:var(--text);outline:none;
+  transition:border-color .2s;width:100%;
+}
+.custom-input:focus{border-color:var(--accent)}
+.custom-input::placeholder{color:var(--muted)}
+
+/* 使用场景提示框 */
+.option-hint{
+  margin-top:8px;padding:10px 12px;
+  background:rgba(99,102,241,.07);
+  border:1px solid rgba(99,102,241,.2);
+  border-radius:8px;font-size:12px;color:var(--muted);line-height:1.7;
+}
+.hint-selected{
+  font-size:12px;font-weight:700;color:var(--accent);margin-bottom:4px;
+}
+.hint-row{display:flex;gap:6px;align-items:baseline}
+.hint-label{color:var(--accent-hover);font-weight:600;flex-shrink:0;font-size:11px}
+.hint-text{color:var(--text);font-size:12px}
+
+/* 参考图 */
+.upload-zone{
+  border:2px dashed var(--border);border-radius:8px;padding:20px;text-align:center;
+  cursor:pointer;transition:all .2s;position:relative;
+}
+.upload-zone:hover{border-color:var(--accent);background:rgba(99,102,241,.05)}
+.upload-zone.has-file{border-color:var(--green);border-style:solid}
+.upload-zone input{display:none}
+.upload-zone .placeholder{color:var(--muted);font-size:13px}
+.upload-zone .placeholder .big{font-size:28px;display:block;margin-bottom:6px}
+.upload-preview{max-width:100%;max-height:120px;border-radius:6px;margin-top:8px}
+.upload-clear{
+  position:absolute;top:6px;right:6px;background:var(--red);color:#fff;border:none;
+  width:22px;height:22px;border-radius:50%;cursor:pointer;font-size:12px;display:none;
+}
+.upload-zone.has-file .upload-clear{display:block}
+
+.config-row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+.config-row select,.config-row input{padding:8px 10px;font-size:13px}
+
+.btn{
+  padding:10px 20px;border-radius:8px;border:none;font-size:14px;font-weight:600;
+  cursor:pointer;transition:all .15s;display:inline-flex;align-items:center;gap:6px;
+}
+.btn-primary{background:var(--accent);color:#fff}
+.btn-primary:hover{background:var(--accent-hover)}
+.btn-primary:disabled{opacity:.5;cursor:not-allowed}
+.btn-secondary{background:var(--surface2);color:var(--text);border:1px solid var(--border)}
+.btn-secondary:hover{border-color:var(--accent)}
+.btn-danger{background:var(--red);color:#fff;padding:4px 10px;font-size:12px}
+.btn-sm{padding:5px 12px;font-size:12px}
+.action-row{display:flex;gap:10px;margin-top:16px}
+.action-row .btn{flex:1;justify-content:center}
+
+.prompt-card{
+  background:var(--surface2);border:1px solid var(--border);border-radius:8px;
+  padding:12px;margin-bottom:10px;position:relative;
+}
+.prompt-card .prompt-text{font-size:13px;line-height:1.6;white-space:pre-wrap;word-break:break-all}
+.prompt-card .prompt-actions{display:flex;gap:6px;margin-top:8px}
+.prompt-card textarea{min-height:60px;margin-bottom:8px}
+.prompt-idx{
+  position:absolute;top:-8px;left:10px;background:var(--accent);color:#fff;
+  font-size:11px;font-weight:700;padding:1px 8px;border-radius:10px;
+}
+
+.status-badge{
+  display:inline-block;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600;
+}
+.status-queued{background:rgba(245,158,11,.15);color:var(--orange)}
+.status-processing{background:rgba(99,102,241,.15);color:var(--accent)}
+.status-completed{background:rgba(34,197,94,.15);color:var(--green)}
+.status-failed{background:rgba(239,68,68,.15);color:var(--red)}
+.badge-person{background:rgba(99,102,241,.15);color:var(--accent);margin-right:6px}
+.badge-scene{background:rgba(34,197,94,.15);color:var(--green);margin-right:6px}
+
+.gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px;margin-top:16px}
+.gallery-item{
+  background:var(--surface2);border:1px solid var(--border);border-radius:8px;
+  overflow:hidden;position:relative;
+}
+.gallery-item img{width:100%;display:block;cursor:pointer;transition:transform .2s}
+.gallery-item img:hover{transform:scale(1.02)}
+.gallery-item .item-info{padding:8px;font-size:11px;color:var(--muted)}
+.gallery-item .item-status{padding:8px;text-align:center}
+
+.empty-state{text-align:center;padding:40px 20px;color:var(--muted)}
+.empty-state .big{font-size:48px;display:block;margin-bottom:12px}
+
+.spinner{display:inline-block;width:16px;height:16px;border:2px solid rgba(255,255,255,.3);border-top-color:#fff;border-radius:50%;animation:spin .6s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+.toast{
+  position:fixed;top:20px;right:20px;padding:12px 20px;border-radius:8px;
+  font-size:14px;font-weight:500;z-index:9999;animation:slideIn .3s;max-width:400px;
+}
+.toast-error{background:var(--red);color:#fff}
+.toast-success{background:var(--green);color:#fff}
+@keyframes slideIn{from{transform:translateX(100%);opacity:0}to{transform:translateX(0);opacity:1}}
+
+.modal-overlay{
+  position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,.8);
+  z-index:10000;display:flex;align-items:center;justify-content:center;cursor:zoom-out;
+}
+.modal-overlay img{max-width:90%;max-height:90%;border-radius:8px;cursor:default}
+
+.task-group{margin-bottom:16px;border:1px solid var(--border);border-radius:8px;overflow:hidden}
+.task-header{padding:10px 14px;background:var(--surface2);display:flex;align-items:center;justify-content:space-between;font-size:13px}
+.task-images{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px;padding:10px}
+.task-images img{width:100%;border-radius:6px;cursor:pointer;transition:opacity .2s}
+.task-images img:hover{opacity:.85}
+
+/* 分组展示样式 */
+.prompt-group{margin-bottom:20px;border:1px solid var(--border);border-radius:10px;overflow:hidden}
+.prompt-group-header{
+  padding:12px 16px;background:var(--surface2);
+  display:flex;align-items:center;gap:10px;
+  border-bottom:1px solid var(--border);
+}
+.prompt-group-icon{font-size:18px}
+.prompt-group-title{font-size:14px;font-weight:600;color:var(--text)}
+.prompt-group-count{
+  margin-left:auto;font-size:12px;
+  padding:2px 10px;border-radius:12px;
+  background:rgba(99,102,241,.15);color:var(--accent);
+}
+.prompt-group-content{padding:12px;background:var(--surface)}
+
+/* 结果分组样式 */
+.result-group{margin-bottom:24px}
+.result-group-header{
+  display:flex;align-items:center;gap:10px;padding:12px 16px;
+  background:var(--surface2);border-radius:8px;margin-bottom:12px;
+}
+.result-group-icon{font-size:20px}
+.result-group-title{font-size:15px;font-weight:600}
+.result-group-count{font-size:12px;color:var(--muted)}
+
+</style>
+</head>
+<body>
+<div class="app">
+  <h1>🎬 AI 短剧创作工作台</h1>
+  <p class="subtitle">文生图 · 视频生成全流程</p>
+
+  <!-- 导入视觉资产入口 -->
+  <div class="panel" style="margin-bottom:16px">
+    <div class="panel-title"><span class="icon">📦</span> 导入视觉资产</div>
+    <div class="import-zone" id="importZone" onclick="document.getElementById('assetFileInput').click()">
+      <input type="file" id="assetFileInput" accept=".json" onchange="handleAssetImport(event)">
+      <div class="placeholder" id="importPlaceholder">
+        <span class="big">📄</span>
+        点击导入视觉资产 JSON 文件<br>
+        <span style="font-size:11px;color:var(--muted)">自动识别人物立绘 / 场景图</span>
+      </div>
+      <div id="importStatus" style="display:none;font-size:13px"></div>
+    </div>
+  </div>
+
+  <div class="layout">
+    <!-- LEFT: Input Panel -->
+    <div>
+
+      <!-- 图片类型 -->
+      <div class="panel" style="margin-bottom:16px">
+        <div class="panel-title"><span class="icon">🎭</span> 图片类型</div>
+        <div class="type-selector">
+          <button class="type-btn" data-type="人物立绘" onclick="selectType(this)">
+            <span class="type-icon">🧑‍🎨</span>
+            <span>人物立绘</span>
+          </button>
+          <button class="type-btn" data-type="场景图" onclick="selectType(this)">
+            <span class="type-icon">🏞️</span>
+            <span>场景图</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 创作设置 -->
+      <div class="panel" style="margin-bottom:16px">
+        <div class="panel-title"><span class="icon">✏️</span> 创作设置</div>
+
+        <div class="field">
+          <label>简要描述（可选，补充额外想法）</label>
+          <textarea id="description" placeholder="例如：一个冷酷的刺客，手持匕首站在雨中"></textarea>
+        </div>
+
+        <!-- 构图 -->
+        <div class="option-section">
+          <div class="option-title">构图</div>
+          <div class="tags" id="compositionTags"></div>
+          <div class="option-hint" id="compositionHint" style="display:none"></div>
+          <input type="text" class="custom-input" id="compositionCustom"
+                 placeholder="或自定义输入，如：俯视视角、45度侧身..."
+                 oninput="onCustomInput('composition')">
+        </div>
+
+        <!-- 光影 -->
+        <div class="option-section">
+          <div class="option-title">光影</div>
+          <div class="tags" id="lightingTags"></div>
+          <div class="option-hint" id="lightingHint" style="display:none"></div>
+          <input type="text" class="custom-input" id="lightingCustom"
+                 placeholder="或自定义输入，如：雨后霓虹反射、烛光暖调..."
+                 oninput="onCustomInput('lighting')">
+        </div>
+
+        <!-- 风格 -->
+        <div class="option-section">
+          <div class="option-title">风格</div>
+          <div class="tags" id="styleTags"></div>
+          <div class="option-hint" id="styleHint" style="display:none"></div>
+          <input type="text" class="custom-input" id="styleCustom"
+                 placeholder="或自定义输入，如：科幻未来风、蒸汽朋克..."
+                 oninput="onCustomInput('style')">
+        </div>
+      </div>
+
+      <!-- 参考图 -->
+      <div class="panel" style="margin-bottom:16px">
+        <div class="panel-title"><span class="icon">🖼️</span> 参考图（可选）</div>
+        <div class="upload-zone" id="uploadZone" onclick="document.getElementById('fileInput').click()">
+          <input type="file" id="fileInput" accept="image/*" onchange="handleUpload(event)">
+          <button class="upload-clear" onclick="clearUpload(event)">✕</button>
+          <div class="placeholder" id="uploadPlaceholder">
+            <span class="big">📁</span>
+            点击或拖拽上传参考图<br>所有生成任务将参考此图
+          </div>
+          <img id="uploadPreview" class="upload-preview" style="display:none">
+        </div>
+      </div>
+
+      <!-- 生成配置 -->
+      <div class="panel">
+        <div class="panel-title"><span class="icon">⚙️</span> 生成配置</div>
+        <div class="config-row">
+          <div class="field">
+            <label>提示词数量</label>
+            <select id="promptCount">
+              <option value="1">1 条</option>
+              <option value="2">2 条</option>
+              <option value="3">3 条</option>
+              <option value="4" selected>4 条</option>
+              <option value="6">6 条</option>
+              <option value="8">8 条</option>
+              <option value="10">10 条</option>
+              <option value="12">12 条</option>
+              <option value="15">15 条</option>
+              <option value="20">20 条</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>模型</label>
+            <select id="imageModel">
+              <option value="图片5.0 Lite" selected>5.0 Lite</option>
+              <option value="图片4.6">4.6</option>
+              <option value="图片 4.5">4.5</option>
+              <option value="图片 4.1">4.1</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>分辨率</label>
+            <select id="imageResolution">
+              <option value="高清 2K" selected>高清 2K</option>
+              <option value="超清 4K">超清 4K</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="action-row">
+          <button class="btn btn-primary" id="btnExpand" onclick="expandPrompts()">
+            ✨ 生成提示词
+          </button>
+          <button class="btn btn-secondary" id="btnGenerate" onclick="batchGenerate()" disabled>
+            🚀 批量生成图片
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT: Results Panel -->
+    <div>
+      <div class="panel" id="promptPanel" style="margin-bottom:16px">
+        <div class="panel-title">
+          <span class="icon">📝</span> 提示词列表
+          <span style="margin-left:auto;font-size:12px;color:var(--muted)" id="promptCounter"></span>
+        </div>
+        <div id="promptList">
+          <div class="empty-state">
+            <span class="big">💡</span>
+            选择类型与参数后点击「生成提示词」<br>系统将为你扩写专业文生图提示词
+          </div>
+        </div>
+      </div>
+
+      <div class="panel" id="resultPanel">
+        <div class="panel-title">
+          <span class="icon">🖼️</span> 生成结果
+          <span style="margin-left:auto;font-size:12px;color:var(--muted)" id="taskCounter"></span>
+        </div>
+        <div id="taskList">
+          <div class="empty-state">
+            <span class="big">🎯</span>
+            生成提示词后点击「批量生成图片」<br>图片将在此处展示
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div><!-- /app -->
+
+<!-- Lightbox -->
+<div class="modal-overlay" id="lightbox" style="display:none" onclick="closeLightbox()">
+  <img id="lightboxImg" onclick="event.stopPropagation()">
+</div>
+
+<!-- 匹配页面 -->
+<div class="match-page" id="matchPage">
+  <div class="match-header">
+    <div>
+      <h2>🎯 匹配视觉资产参数</h2>
+      <div style="font-size:12px;color:var(--muted);margin-top:4px" id="matchStatus">
+        为导入的人物和场景配置构图、光影、风格
+      </div>
+    </div>
+    <div style="display:flex;gap:10px">
+      <button class="btn btn-secondary" id="btnBack" onclick="closeMatchPage()">返回</button>
+      <button class="btn btn-primary" id="btnBatchExpand" onclick="batchExpandFromAssets()">
+        ✨ 批量生成提示词
+      </button>
+    </div>
+  </div>
+  
+  <div class="match-content">
+    <!-- 快速批量设置 -->
+    <div class="panel" style="margin-bottom:20px">
+      <div class="panel-title" style="margin-bottom:12px">
+        <span class="icon">⚡</span> 批量设置（应用到所有资产）
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:16px">
+        <div class="field" style="margin-bottom:0">
+          <label>构图</label>
+          <select id="batchComposition" onchange="onBatchSelectChange('composition', this.value)">
+            <option value="">-- 选择 --</option>
+          </select>
+          <input type="text" class="custom-input" id="batchCompositionCustom" 
+                 placeholder="自定义构图..." oninput="onBatchCustomInput('composition', this.value)">
+        </div>
+        <div class="field" style="margin-bottom:0">
+          <label>光影</label>
+          <select id="batchLighting" onchange="onBatchSelectChange('lighting', this.value)">
+            <option value="">-- 选择 --</option>
+          </select>
+          <input type="text" class="custom-input" id="batchLightingCustom" 
+                 placeholder="自定义光影..." oninput="onBatchCustomInput('lighting', this.value)">
+        </div>
+        <div class="field" style="margin-bottom:0">
+          <label>风格</label>
+          <select id="batchStyle" onchange="onBatchSelectChange('style', this.value)">
+            <option value="">-- 选择 --</option>
+          </select>
+          <input type="text" class="custom-input" id="batchStyleCustom" 
+                 placeholder="自定义风格..." oninput="onBatchCustomInput('style', this.value)">
+        </div>
+      </div>
+    </div>
+
+    <!-- 生成配置 -->
+    <div class="panel" style="margin-bottom:20px">
+      <div class="panel-title" style="margin-bottom:12px">
+        <span class="icon">⚙️</span> 生成配置
+      </div>
+      <div class="config-row">
+        <div class="field" style="margin-bottom:0">
+          <label>提示词数量</label>
+          <select id="batchPromptCount">
+            <option value="1">1 条</option>
+            <option value="2">2 条</option>
+            <option value="3">3 条</option>
+            <option value="4" selected>4 条</option>
+            <option value="6">6 条</option>
+            <option value="8">8 条</option>
+            <option value="10">10 条</option>
+          </select>
+        </div>
+        <div class="field" style="margin-bottom:0">
+          <label>模型</label>
+          <select id="batchModel">
+            <option value="图片5.0 Lite" selected>5.0 Lite</option>
+            <option value="图片4.6">4.6</option>
+            <option value="图片 4.5">4.5</option>
+            <option value="图片 4.1">4.1</option>
+          </select>
+        </div>
+        <div class="field" style="margin-bottom:0">
+          <label>分辨率</label>
+          <select id="batchResolution">
+            <option value="高清 2K" selected>高清 2K</option>
+            <option value="超清 4K">超清 4K</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <!-- 资产列表 -->
+    <div class="panel">
+      <div class="panel-title">
+        <span class="icon">📋</span> 资产列表
+        <span id="assetCounter" style="margin-left:auto;font-size:12px;color:var(--muted)"></span>
+      </div>
+      <div id="assetList"></div>
+    </div>
+  </div>
+
+  <!-- 底部操作栏 -->
+  <div class="batch-actions">
+    <div class="stats">
+      已选择 <strong id="selectedCount">0</strong> / <strong id="totalCount">0</strong> 项
+    </div>
+    <button class="btn btn-secondary btn-sm" onclick="selectAllAssets()">全选</button>
+    <button class="btn btn-secondary btn-sm" onclick="deselectAllAssets()">取消全选</button>
+    <button class="btn btn-primary" onclick="confirmAndGenerate()">
+      🚀 确认并批量生成
+    </button>
+  </div>
+</div>
+
+<script>
+const API_BASE = window.location.origin;
+
+// ── 选项数据（来源：prompts/说明.md）──
+const COMPOSITION_OPTIONS = [
+  { value: "特写",   desc: "只拍脸 / 表情" },
+  { value: "中近景", desc: "胸像、上半身" },
+  { value: "半身",   desc: "腰部以上" },
+  { value: "全身",   desc: "整个人完整显示" },
+  { value: "居中构图", desc: "人物放正中间，突出主体" },
+  { value: "全景",   desc: "大场景、宫殿、环境、氛围" },
+];
+
+const LIGHTING_OPTIONS = [
+  { value: "明亮光影", person: "干净、清新、阳光",       scene: "白天、明亮房间、晴天宫殿" },
+  { value: "柔和光影", person: "温柔、唯美、不刺眼",     scene: "阴天、室内、古风庭院" },
+  { value: "自然光",   person: "真实、自然、日常",       scene: "写实场景、白天街景" },
+  { value: "黄昏光影", person: "暖色调、氛围感、唯美",   scene: "夕阳宫殿、黄昏街道、古风落日" },
+  { value: "夜晚光影", person: "神秘、清冷、夜景氛围",   scene: "夜景宫殿、夜晚街道、暗系场景" },
+  { value: "侧逆光",   person: "轮廓发光、高级、电影感", scene: "建筑边缘发光、逆光风景、大气" },
+  { value: "冷暖对比光", person: "情绪强、冲突感、电影感", scene: "赛博朋克、夜景霓虹、冰火对比" },
+  { value: "暗调光影", person: "压抑、悬疑、虐恋、高冷", scene: "暗黑宫殿、阴森场景、暗系氛围" },
+];
+
+const STYLE_OPTIONS = [
+  { value: "国漫风",      desc: "2D 国产漫画" },
+  { value: "国产3D动漫风", desc: "斗破 / 完美世界那种 3D" },
+  { value: "二次元",      desc: "日系动漫" },
+  { value: "古风唯美",    desc: "古风插画" },
+  { value: "写实风",      desc: "接近真人" },
+  { value: "电影质感",    desc: "电影氛围" },
+  { value: "赛博朋克",    desc: "未来科幻" },
+  { value: "清新治愈",    desc: "明亮日常" },
+];
+
+// ── 状态 ──
+let selectedImageType  = null;
+let selectedComposition = null;
+let selectedLighting   = null;
+let selectedStyle      = null;
+let generatedPrompts   = [];
+let groupedPrompts     = null;  // [{category, label, assets: [{name, prompts: []}]}]
+let uploadedFilePath   = null;
+let activeTasks        = [];
+let pollingTimers      = {};
+
+// ── 初始化标签 ──
+function initOptions() {
+  renderOptionTags("compositionTags", COMPOSITION_OPTIONS, "composition");
+  renderOptionTags("lightingTags",    LIGHTING_OPTIONS,    "lighting");
+  renderOptionTags("styleTags",       STYLE_OPTIONS,       "style");
+}
+
+function renderOptionTags(containerId, options, group) {
+  const container = document.getElementById(containerId);
+  container.innerHTML = options.map(opt => `
+    <span class="tag" data-group="${group}" data-value="${opt.value}"
+          onclick="selectOption(this, '${group}')">${opt.value}</span>
+  `).join("");
+}
+
+// ── 图片类型选择 ──
+function selectType(el) {
+  document.querySelectorAll(".type-btn").forEach(b => b.classList.remove("active"));
+  el.classList.add("active");
+  selectedImageType = el.dataset.type;
+}
+
+// ── 单选参数（构图/光影/风格）──
+function selectOption(el, group) {
+  const container = el.closest(".option-section");
+  const hintEl = container.querySelector(".option-hint");
+  const allTags = container.querySelectorAll(".tag");
+  const value = el.dataset.value;
+
+  const wasActive = el.classList.contains("active");
+
+  // 同组取消所有选中
+  allTags.forEach(t => t.classList.remove("active"));
+
+  if (wasActive) {
+    // 再次点击 → 取消选中，隐藏提示
+    hintEl.style.display = "none";
+    if (group === "composition") selectedComposition = null;
+    else if (group === "lighting") selectedLighting = null;
+    else if (group === "style") selectedStyle = null;
+    return;
+  }
+
+  el.classList.add("active");
+
+  // 选了标签就清空对应自定义输入
+  const customInput = document.getElementById(`${group}Custom`);
+  if (customInput) customInput.value = "";
+
+  if (group === "composition") {
+    selectedComposition = value;
+    const opt = COMPOSITION_OPTIONS.find(o => o.value === value);
+    hintEl.innerHTML = `
+      <div class="hint-selected">📐 ${value}</div>
+      <div class="hint-text">${opt.desc}</div>
+    `;
+    hintEl.style.display = "block";
+  } else if (group === "lighting") {
+    selectedLighting = value;
+    const opt = LIGHTING_OPTIONS.find(o => o.value === value);
+    hintEl.innerHTML = `
+      <div class="hint-selected">💡 ${value}</div>
+      <div class="hint-row"><span class="hint-label">人物：</span><span class="hint-text">${opt.person}</span></div>
+      <div class="hint-row"><span class="hint-label">场景：</span><span class="hint-text">${opt.scene}</span></div>
+    `;
+    hintEl.style.display = "block";
+  } else if (group === "style") {
+    selectedStyle = value;
+    const opt = STYLE_OPTIONS.find(o => o.value === value);
+    hintEl.innerHTML = `
+      <div class="hint-selected">🎨 ${value}</div>
+      <div class="hint-text">${opt.desc}</div>
+    `;
+    hintEl.style.display = "block";
+  }
+}
+
+// ── 自定义输入（清空同组标签选中）──
+function onCustomInput(group) {
+  const tagsContainer = document.getElementById(`${group}Tags`);
+  tagsContainer.querySelectorAll(".tag").forEach(t => t.classList.remove("active"));
+  document.getElementById(`${group}Hint`).style.display = "none";
+  if (group === "composition") selectedComposition = null;
+  else if (group === "lighting") selectedLighting = null;
+  else if (group === "style") selectedStyle = null;
+}
+
+// ── 参考图上传 ──
+async function handleUpload(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+
+  const reader = new FileReader();
+  reader.onload = (ev) => {
+    document.getElementById("uploadPreview").src = ev.target.result;
+    document.getElementById("uploadPreview").style.display = "block";
+    document.getElementById("uploadPlaceholder").style.display = "none";
+    document.getElementById("uploadZone").classList.add("has-file");
+  };
+  reader.readAsDataURL(file);
+
+  const formData = new FormData();
+  formData.append("file", file);
+
+  try {
+    const resp = await fetch(`${API_BASE}/v1/upload`, { method: "POST", body: formData });
+    const data = await resp.json();
+    uploadedFilePath = data.path;
+    showToast("参考图上传成功", "success");
+  } catch (err) {
+    showToast("参考图上传失败: " + err.message, "error");
+  }
+}
+
+function clearUpload(e) {
+  e.stopPropagation();
+  uploadedFilePath = null;
+  document.getElementById("fileInput").value = "";
+  document.getElementById("uploadPreview").style.display = "none";
+  document.getElementById("uploadPlaceholder").style.display = "block";
+  document.getElementById("uploadZone").classList.remove("has-file");
+}
+
+// ── 生成提示词 ──
+async function expandPrompts() {
+  const btn = document.getElementById("btnExpand");
+  const desc = document.getElementById("description").value.trim();
+  const count = parseInt(document.getElementById("promptCount").value);
+
+  if (!desc && !selectedImageType && !selectedComposition && !selectedLighting && !selectedStyle) {
+    showToast("请至少选择图片类型或填写描述", "error");
+    return;
+  }
+
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span> 生成中...';
+
+  try {
+    const resp = await fetch(`${API_BASE}/v1/prompts/expand`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        description: desc,
+        image_type: selectedImageType || "",
+        composition: document.getElementById("compositionCustom").value.trim() || selectedComposition || "",
+        lighting:    document.getElementById("lightingCustom").value.trim()    || selectedLighting    || "",
+        style:       document.getElementById("styleCustom").value.trim()       || selectedStyle       || "",
+        count,
+      }),
+    });
+
+    if (!resp.ok) {
+      const err = await resp.json();
+      throw new Error(err.detail || "生成失败");
+    }
+
+    const data = await resp.json();
+    generatedPrompts = data.prompts;
+    renderPrompts();
+    document.getElementById("btnGenerate").disabled = false;
+    showToast(`成功生成 ${generatedPrompts.length} 条提示词`, "success");
+  } catch (err) {
+    showToast(err.message, "error");
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = "✨ 生成提示词";
+  }
+}
+
+// ── 提示词渲染与编辑 ──
+function renderPrompts() {
+  const container = document.getElementById("promptList");
+  document.getElementById("promptCounter").textContent = `${generatedPrompts.length} 条`;
+
+  if (generatedPrompts.length === 0) {
+    container.innerHTML = '<div class="empty-state"><span class="big">💡</span>暂无提示词</div>';
+    return;
+  }
+
+  // 如果有分组数据，按分组展示
+  if (groupedPrompts && groupedPrompts.length > 0) {
+    let html = '';
+    let globalIdx = 0;
+    
+    groupedPrompts.forEach(group => {
+      const groupPrompts = [];
+      group.assets.forEach(asset => {
+        asset.prompts.forEach(p => groupPrompts.push(p));
+      });
+      
+      if (groupPrompts.length === 0) return;
+      
+      html += `
+        <div class="prompt-group">
+          <div class="prompt-group-header">
+            <span class="prompt-group-icon">${group.category === '人物' ? '👤' : '🏞️'}</span>
+            <span class="prompt-group-title">${group.label}</span>
+            <span class="prompt-group-count">${groupPrompts.length} 条</span>
+          </div>
+          <div class="prompt-group-content">
+      `;
+      
+      groupPrompts.forEach((p, localIdx) => {
+        html += `
+          <div class="prompt-card" id="prompt-${globalIdx}">
+            <span class="prompt-idx">#${globalIdx + 1}</span>
+            <div class="prompt-text" id="prompt-text-${globalIdx}">${escapeHtml(p)}</div>
+            <div class="prompt-actions">
+              <button class="btn btn-sm btn-secondary" onclick="editPrompt(${globalIdx})">编辑</button>
+              <button class="btn btn-sm btn-secondary" onclick="copyPrompt(${globalIdx})">复制</button>
+              <button class="btn btn-sm btn-danger" onclick="deletePrompt(${globalIdx})">删除</button>
+            </div>
+          </div>
+        `;
+        globalIdx++;
+      });
+      
+      html += `</div></div>`;
+    });
+    
+    container.innerHTML = html;
+    return;
+  }
+
+  // 无分组数据时，按原有方式展示
+  container.innerHTML = generatedPrompts.map((p, i) => `
+    <div class="prompt-card" id="prompt-${i}">
+      <span class="prompt-idx">#${i + 1}</span>
+      <div class="prompt-text" id="prompt-text-${i}">${escapeHtml(p)}</div>
+      <div class="prompt-actions">
+        <button class="btn btn-sm btn-secondary" onclick="editPrompt(${i})">编辑</button>
+        <button class="btn btn-sm btn-secondary" onclick="copyPrompt(${i})">复制</button>
+        <button class="btn btn-sm btn-danger" onclick="deletePrompt(${i})">删除</button>
+      </div>
+    </div>
+  `).join("");
+}
+
+function editPrompt(idx) {
+  const card = document.getElementById(`prompt-${idx}`);
+  const current = generatedPrompts[idx];
+  card.innerHTML = `
+    <span class="prompt-idx">#${idx + 1}</span>
+    <textarea id="edit-${idx}" rows="4">${escapeHtml(current)}</textarea>
+    <div class="prompt-actions">
+      <button class="btn btn-sm btn-primary" onclick="savePrompt(${idx})">保存</button>
+      <button class="btn btn-sm btn-secondary" onclick="renderPrompts()">取消</button>
+    </div>
+  `;
+  document.getElementById(`edit-${idx}`).focus();
+}
+
+function savePrompt(idx) {
+  generatedPrompts[idx] = document.getElementById(`edit-${idx}`).value;
+  renderPrompts();
+}
+
+function copyPrompt(idx) {
+  navigator.clipboard.writeText(generatedPrompts[idx]);
+  showToast("已复制到剪贴板", "success");
+}
+
+function deletePrompt(idx) {
+  generatedPrompts.splice(idx, 1);
+  renderPrompts();
+  if (generatedPrompts.length === 0) document.getElementById("btnGenerate").disabled = true;
+}
+
+// ── 批量生成图片 ──
+async function batchGenerate() {
+  if (generatedPrompts.length === 0) return;
+
+  const btn = document.getElementById("btnGenerate");
+  const model = document.getElementById("imageModel").value;
+  const resolution = document.getElementById("imageResolution").value;
+
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span> 提交中...';
+
+  const taskListEl = document.getElementById("taskList");
+  taskListEl.innerHTML = "";
+  document.getElementById("taskCounter").textContent = "";
+  activeTasks = [];  // 重置任务列表
+
+  // 根据用户选择的图片类型确定分类
+  const category = selectedImageType === "场景图" ? "场景" : 
+                   selectedImageType === "人物立绘" ? "人物" : "未知";
+
+  let submitted = 0;
+  for (const prompt of generatedPrompts) {
+    try {
+      const body = { prompt, n: 4, model, resolution };
+      if (uploadedFilePath) body.image_paths = [uploadedFilePath];
+
+      const resp = await fetch(`${API_BASE}/v1/images/generations`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+
+      if (!resp.ok) throw new Error("提交失败");
+
+      const data = await resp.json();
+      const taskInfo = { id: data.task_id, prompt, status: "queued", result: null, error: null, category };
+      activeTasks.push(taskInfo);
+      appendTaskCard(taskInfo);
+      startPolling(taskInfo);
+      submitted++;
+    } catch (err) {
+      showToast(`提示词提交失败: ${err.message}`, "error");
+    }
+  }
+
+  document.getElementById("taskCounter").textContent = `${submitted} 个任务`;
+  btn.disabled = false;
+  btn.innerHTML = "🚀 批量生成图片";
+  if (submitted > 0) showToast(`已提交 ${submitted} 个生成任务`, "success");
+}
+
+// ── 任务卡片与轮询 ──
+
+// 确保分组容器存在，返回该分组的内容容器
+function ensureResultGroup(category) {
+  const taskListEl = document.getElementById("taskList");
+  const groupId = `result-group-${category}`;
+  let groupEl = document.getElementById(groupId);
+  
+  if (!groupEl) {
+    groupEl = document.createElement("div");
+    groupEl.className = "result-group";
+    groupEl.id = groupId;
+    
+    const icon = category === '人物' ? '👤' : category === '场景' ? '🏞️' : '📦';
+    const label = category === '人物' ? '人物立绘' : category === '场景' ? '场景图' : '其他';
+    
+    groupEl.innerHTML = `
+      <div class="result-group-header">
+        <span class="result-group-icon">${icon}</span>
+        <span class="result-group-title">${label}</span>
+        <span class="result-group-count" id="count-${groupId}">0 个任务</span>
+      </div>
+      <div class="result-group-content" id="content-${groupId}"></div>
+    `;
+    
+    // 按顺序插入：人物在前，场景在后
+    if (category === '人物') {
+      const sceneGroup = document.getElementById('result-group-场景');
+      if (sceneGroup) {
+        taskListEl.insertBefore(groupEl, sceneGroup);
+      } else {
+        taskListEl.appendChild(groupEl);
+      }
+    } else if (category === '场景') {
+      taskListEl.appendChild(groupEl);
+    } else {
+      taskListEl.appendChild(groupEl);
+    }
+  }
+  
+  return document.getElementById(`content-${groupId}`);
+}
+
+// 更新分组计数
+function updateGroupCount(category) {
+  const groupId = `result-group-${category}`;
+  const countEl = document.getElementById(`count-${groupId}`);
+  if (countEl) {
+    const count = activeTasks.filter(t => (t.category || '未知') === category).length;
+    countEl.textContent = `${count} 个任务`;
+  }
+}
+
+function appendTaskCard(task) {
+  const category = task.category || '未知';
+  const container = ensureResultGroup(category);
+  
+  const el = document.createElement("div");
+  el.className = "task-group";
+  el.id = `task-${task.id}`;
+  el.dataset.category = category;
+  
+  el.innerHTML = `
+    <div class="task-header">
+      <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${escapeHtml(task.prompt)}">
+        ${escapeHtml(task.prompt.substring(0, 60))}${task.prompt.length > 60 ? "..." : ""}
+      </span>
+      <span class="status-badge status-${task.status}" id="status-${task.id}">${statusText(task.status)}</span>
+    </div>
+    <div class="task-images" id="images-${task.id}">
+      <div style="padding:12px;text-align:center;color:var(--muted);font-size:13px">
+        <span class="spinner"></span> 等待生成...
+      </div>
+    </div>
+  `;
+  
+  container.appendChild(el);
+  updateGroupCount(category);
+}
+
+function startPolling(task) {
+  const poll = async () => {
+    try {
+      const resp = await fetch(`${API_BASE}/v1/tasks/${task.id}`);
+      const data = await resp.json();
+      task.status = data.status;
+      task.result = data.result;
+      task.error = data.error;
+
+      const badge = document.getElementById(`status-${task.id}`);
+      if (badge) {
+        badge.className = `status-badge status-${data.status}`;
+        badge.textContent = statusText(data.status);
+      }
+
+      if (data.status === "completed" && data.result) {
+        renderTaskImages(task);
+        return;
+      }
+      if (data.status === "failed") {
+        document.getElementById(`images-${task.id}`).innerHTML =
+          `<div style="padding:12px;color:var(--red);font-size:13px">❌ ${escapeHtml(data.error || "生成失败")}</div>`;
+        return;
+      }
+      pollingTimers[task.id] = setTimeout(poll, 5000);
+    } catch {
+      pollingTimers[task.id] = setTimeout(poll, 8000);
+    }
+  };
+  pollingTimers[task.id] = setTimeout(poll, 3000);
+}
+
+function renderTaskImages(task) {
+  const container = document.getElementById(`images-${task.id}`);
+  if (!task.result || task.result.length === 0) {
+    container.innerHTML = '<div style="padding:12px;color:var(--muted);font-size:13px">🔗 <a href="https://jimeng.jianying.com/ai-tool/home" target="_blank" style="color:var(--accent);text-decoration:underline">打开即梦查看结果</a></div>';
+    return;
+  }
+  container.innerHTML = task.result.map(filepath => {
+    const filename = filepath.split("/").pop().split("\\").pop();
+    const url = `${API_BASE}/v1/files/${filename}`;
+    return `<img src="${url}" alt="${filename}" onclick="openLightbox('${url}')" loading="lazy">`;
+  }).join("");
+}
+
+// ── 工具函数 ──
+function statusText(s) {
+  return { queued: "排队中", processing: "生成中", completed: "已完成", failed: "失败" }[s] || s;
+}
+
+function openLightbox(url) {
+  document.getElementById("lightboxImg").src = url;
+  document.getElementById("lightbox").style.display = "flex";
+}
+
+function closeLightbox() {
+  document.getElementById("lightbox").style.display = "none";
+}
+
+function escapeHtml(s) {
+  const d = document.createElement("div");
+  d.textContent = s;
+  return d.innerHTML;
+}
+
+function showToast(msg, type = "error") {
+  const el = document.createElement("div");
+  el.className = `toast toast-${type}`;
+  el.textContent = msg;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 4000);
+}
+
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeLightbox(); });
+
+const zone = document.getElementById("uploadZone");
+zone.addEventListener("dragover", e => { e.preventDefault(); zone.style.borderColor = "var(--accent)"; });
+zone.addEventListener("dragleave", () => { zone.style.borderColor = ""; });
+zone.addEventListener("drop", e => {
+  e.preventDefault();
+  zone.style.borderColor = "";
+  if (e.dataTransfer.files.length > 0) {
+    document.getElementById("fileInput").files = e.dataTransfer.files;
+    handleUpload({ target: { files: e.dataTransfer.files } });
+  }
+});
+
+initOptions();
+
+// ═══════════════════════════════════════════════════════════════
+// 视觉资产导入与匹配功能
+// ═══════════════════════════════════════════════════════════════
+let importedAssets = [];  // [{id, name, desc, type, composition, lighting, style, selected}]
+
+// 初始化批量选择下拉框
+function initBatchSelects() {
+  const compSelect = document.getElementById("batchComposition");
+  const lightSelect = document.getElementById("batchLighting");
+  const styleSelect = document.getElementById("batchStyle");
+
+  compSelect.innerHTML = '<option value="">-- 选择 --</option>';
+  lightSelect.innerHTML = '<option value="">-- 选择 --</option>';
+  styleSelect.innerHTML = '<option value="">-- 选择 --</option>';
+
+  COMPOSITION_OPTIONS.forEach(o => compSelect.innerHTML += `<option value="${o.value}">${o.value}</option>`);
+  LIGHTING_OPTIONS.forEach(o => lightSelect.innerHTML += `<option value="${o.value}">${o.value}</option>`);
+  STYLE_OPTIONS.forEach(o => styleSelect.innerHTML += `<option value="${o.value}">${o.value}</option>`);
+}
+
+// 处理JSON文件导入
+function handleAssetImport(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  e.target.value = '';
+
+  const reader = new FileReader();
+  reader.onload = (ev) => {
+    try {
+      const data = JSON.parse(ev.target.result);
+      parseImportedData(data);
+      showToast(`成功导入 ${importedAssets.length} 项资产`, "success");
+      openMatchPage();
+    } catch (err) {
+      showToast("JSON 解析失败: " + err.message, "error");
+    }
+  };
+  reader.readAsText(file);
+}
+
+// 解析导入的JSON数据
+function parseImportedData(data) {
+  importedAssets = [];
+  let id = 0;
+
+  // 解析人物
+  if (data.人物 && Array.isArray(data.人物)) {
+    data.人物.forEach(item => {
+      importedAssets.push({
+        id: id++,
+        name: item.姓名 || item.name || "未命名人物",
+        desc: item.描述 || item.description || "",
+        type: "人物",
+        composition: "",
+        compositionCustom: "",
+        lighting: "",
+        lightingCustom: "",
+        style: "",
+        styleCustom: "",
+        selected: true
+      });
+    });
+  }
+
+  // 解析场景
+  if (data.场景 && Array.isArray(data.场景)) {
+    data.场景.forEach(item => {
+      importedAssets.push({
+        id: id++,
+        name: item.名称 || item.name || "未命名场景",
+        desc: item.描述 || item.description || "",
+        type: "场景",
+        composition: "",
+        compositionCustom: "",
+        lighting: "",
+        lightingCustom: "",
+        style: "",
+        styleCustom: "",
+        selected: true
+      });
+    });
+  }
+}
+
+// 打开匹配页面
+function openMatchPage() {
+  document.getElementById("matchPage").style.display = "block";
+  initBatchSelects();
+  renderAssetList();
+  updateStats();
+}
+
+// 关闭匹配页面
+function closeMatchPage() {
+  document.getElementById("matchPage").style.display = "none";
+}
+
+// 渲染资产列表
+function renderAssetList() {
+  const container = document.getElementById("assetList");
+  document.getElementById("assetCounter").textContent = `共 ${importedAssets.length} 项`;
+
+  container.innerHTML = importedAssets.map(asset => `
+    <div class="asset-card ${asset.selected ? 'selected' : ''}" id="asset-${asset.id}">
+      <div class="asset-card-header">
+        <input type="checkbox" ${asset.selected ? 'checked' : ''} 
+               onchange="toggleAssetSelection(${asset.id})" style="margin-right:10px">
+        <span class="asset-type-badge ${asset.type === '人物' ? 'badge-person' : 'badge-scene'}">
+          ${asset.type === '人物' ? '👤 人物立绘' : '🏞️ 场景图'}
+        </span>
+        <div style="flex:1">
+          <div class="asset-name">${escapeHtml(asset.name)}</div>
+          <div class="asset-desc" id="desc-${asset.id}">${escapeHtml(asset.desc)}</div>
+          ${asset.desc.length > 100 ? `<span class="asset-expand" onclick="toggleDesc(${asset.id})">展开/收起</span>` : ''}
+        </div>
+      </div>
+      <div class="asset-options">
+        <div class="asset-option-group">
+          <label>构图</label>
+          <select id="comp-select-${asset.id}" onchange="onAssetSelectChange(${asset.id}, 'composition', this.value)">
+            <option value="">-- 选择 --</option>
+            ${COMPOSITION_OPTIONS.map(o => `<option value="${o.value}" ${asset.composition === o.value ? 'selected' : ''}>${o.value}</option>`).join('')}
+          </select>
+          <input type="text" class="custom-input" id="comp-custom-${asset.id}"
+                 placeholder="自定义构图..." value="${asset.compositionCustom || ''}"
+                 oninput="onAssetCustomInput(${asset.id}, 'composition', this.value)">
+        </div>
+        <div class="asset-option-group">
+          <label>光影</label>
+          <select id="light-select-${asset.id}" onchange="onAssetSelectChange(${asset.id}, 'lighting', this.value)">
+            <option value="">-- 选择 --</option>
+            ${LIGHTING_OPTIONS.map(o => `<option value="${o.value}" ${asset.lighting === o.value ? 'selected' : ''}>${o.value}</option>`).join('')}
+          </select>
+          <input type="text" class="custom-input" id="light-custom-${asset.id}"
+                 placeholder="自定义光影..." value="${asset.lightingCustom || ''}"
+                 oninput="onAssetCustomInput(${asset.id}, 'lighting', this.value)">
+        </div>
+        <div class="asset-option-group">
+          <label>风格</label>
+          <select id="style-select-${asset.id}" onchange="onAssetSelectChange(${asset.id}, 'style', this.value)">
+            <option value="">-- 选择 --</option>
+            ${STYLE_OPTIONS.map(o => `<option value="${o.value}" ${asset.style === o.value ? 'selected' : ''}>${o.value}</option>`).join('')}
+          </select>
+          <input type="text" class="custom-input" id="style-custom-${asset.id}"
+                 placeholder="自定义风格..." value="${asset.styleCustom || ''}"
+                 oninput="onAssetCustomInput(${asset.id}, 'style', this.value)">
+        </div>
+      </div>
+    </div>
+  `).join('');
+}
+
+// 切换描述展开
+function toggleDesc(id) {
+  const el = document.getElementById(`desc-${id}`);
+  el.classList.toggle('expanded');
+}
+
+// 切换资产选择
+function toggleAssetSelection(id) {
+  const asset = importedAssets.find(a => a.id === id);
+  if (asset) {
+    asset.selected = !asset.selected;
+    document.getElementById(`asset-${id}`).classList.toggle('selected', asset.selected);
+    updateStats();
+  }
+}
+
+// 更新资产选项
+function updateAssetOption(id, field, value) {
+  const asset = importedAssets.find(a => a.id === id);
+  if (asset) asset[field] = value;
+}
+
+// 下拉框选择变化时
+function onAssetSelectChange(id, field, value) {
+  const asset = importedAssets.find(a => a.id === id);
+  if (asset) {
+    asset[field] = value;
+    // 清空对应的自定义输入
+    asset[field + 'Custom'] = '';
+    const customInput = document.getElementById(`${field === 'composition' ? 'comp' : field === 'lighting' ? 'light' : 'style'}-custom-${id}`);
+    if (customInput) customInput.value = '';
+  }
+}
+
+// 自定义输入时
+function onAssetCustomInput(id, field, value) {
+  const asset = importedAssets.find(a => a.id === id);
+  if (asset) {
+    asset[field + 'Custom'] = value;
+    // 清空对应的下拉框选择
+    asset[field] = '';
+    const select = document.getElementById(`${field === 'composition' ? 'comp' : field === 'lighting' ? 'light' : 'style'}-select-${id}`);
+    if (select) select.value = '';
+  }
+}
+
+// 获取资产的有效值（优先自定义，其次选择值）
+function getAssetValue(asset, field) {
+  return asset[field + 'Custom'] || asset[field] || '';
+}
+
+// 批量应用设置（下拉选择）
+function onBatchSelectChange(field, value) {
+  if (!value) return;
+
+  // 清空对应的自定义输入
+  const customInput = document.getElementById(`batch${field.charAt(0).toUpperCase() + field.slice(1)}Custom`);
+  if (customInput) customInput.value = '';
+
+  // 应用到所有资产
+  importedAssets.forEach(asset => {
+    asset[field] = value;
+    asset[field + 'Custom'] = '';
+  });
+  renderAssetList();
+  showToast(`已将"${value}"应用到所有资产`, "success");
+}
+
+// 批量应用设置（自定义输入）
+function onBatchCustomInput(field, value) {
+  if (!value) return;
+
+  // 清空对应的下拉选择
+  const select = document.getElementById(`batch${field.charAt(0).toUpperCase() + field.slice(1)}`);
+  if (select) select.value = '';
+
+  // 应用到所有资产
+  importedAssets.forEach(asset => {
+    asset[field] = '';
+    asset[field + 'Custom'] = value;
+  });
+  renderAssetList();
+  showToast(`已将自定义"${value}"应用到所有资产`, "success");
+}
+
+// 全选
+function selectAllAssets() {
+  importedAssets.forEach(a => a.selected = true);
+  renderAssetList();
+  updateStats();
+}
+
+// 取消全选
+function deselectAllAssets() {
+  importedAssets.forEach(a => a.selected = false);
+  renderAssetList();
+  updateStats();
+}
+
+// 更新统计
+function updateStats() {
+  const selected = importedAssets.filter(a => a.selected).length;
+  document.getElementById("selectedCount").textContent = selected;
+  document.getElementById("totalCount").textContent = importedAssets.length;
+}
+
+// 批量生成图片（从匹配页面调用）
+async function batchGenerateFromMatch() {
+  const selectedAssets = importedAssets.filter(a => a.selected);
+  if (selectedAssets.length === 0) {
+    showToast("请至少选择一项资产", "error");
+    return;
+  }
+
+  const model = document.getElementById("batchModel").value;
+  const resolution = document.getElementById("batchResolution").value;
+  const promptCount = parseInt(document.getElementById("batchPromptCount").value);
+
+  // 构建发送数据（合并选择值和自定义值）
+  const assetsToSend = selectedAssets.map(a => ({
+    id: a.id,
+    name: a.name,
+    desc: a.desc,
+    type: a.type,
+    composition: getAssetValue(a, 'composition'),
+    lighting: getAssetValue(a, 'lighting'),
+    style: getAssetValue(a, 'style'),
+    selected: a.selected
+  }));
+
+  // 禁用按钮，显示进度
+  const btn = document.getElementById("btnBatchExpand");
+  const btnBack = document.getElementById("btnBack");
+  const statusEl = document.getElementById("matchStatus");
+  btn.disabled = true;
+  btnBack.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span> 生成提示词中...';
+  statusEl.innerHTML = '<span style="color:var(--orange)">⏳ 正在生成提示词，请勿离开...</span>';
+
+  try {
+    const resp = await fetch(`${API_BASE}/v1/prompts/batch-expand`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ assets: assetsToSend, count: promptCount }),
+    });
+
+    if (!resp.ok) {
+      const err = await resp.json();
+      throw new Error(err.detail || "生成失败");
+    }
+
+    const data = await resp.json();
+    generatedPrompts = data.prompts;
+    groupedPrompts = data.grouped;  // 保存分组数据
+    showToast(`成功生成 ${generatedPrompts.length} 条提示词`, "success");
+
+    // 关闭匹配页面
+    closeMatchPage();
+    renderPrompts();
+
+    // 开始批量生成图片
+    btn.innerHTML = '<span class="spinner"></span> 提交生成任务...';
+
+    const taskListEl = document.getElementById("taskList");
+    taskListEl.innerHTML = "";
+    document.getElementById("taskCounter").textContent = "";
+    activeTasks = [];  // 重置任务列表
+
+    // 构建提示词到分组的映射
+    const promptToCategory = {};
+    if (groupedPrompts) {
+      groupedPrompts.forEach(group => {
+        group.assets.forEach(asset => {
+          asset.prompts.forEach(p => {
+            promptToCategory[p] = group.category;
+          });
+        });
+      });
+    }
+
+    let submitted = 0;
+    for (const prompt of generatedPrompts) {
+      try {
+        const body = { prompt, n: 4, model, resolution };
+        if (uploadedFilePath) body.image_paths = [uploadedFilePath];
+
+        const resp = await fetch(`${API_BASE}/v1/images/generations`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+
+        if (!resp.ok) throw new Error("提交失败");
+
+        const data = await resp.json();
+        const category = promptToCategory[prompt] || '未知';
+        const taskInfo = { id: data.task_id, prompt, status: "queued", result: null, error: null, category };
+        activeTasks.push(taskInfo);
+        appendTaskCard(taskInfo);
+        startPolling(taskInfo);
+        submitted++;
+      } catch (err) {
+        showToast(`提示词提交失败: ${err.message}`, "error");
+      }
+    }
+
+    document.getElementById("taskCounter").textContent = `${submitted} 个任务`;
+    document.getElementById("btnGenerate").disabled = false;
+    if (submitted > 0) showToast(`已提交 ${submitted} 个生成任务`, "success");
+  } catch (err) {
+    showToast(err.message, "error");
+    statusEl.innerHTML = '为导入的人物和场景配置构图、光影、风格';
+  } finally {
+    btn.disabled = false;
+    btnBack.disabled = false;
+    btn.innerHTML = "🚀 确认并批量生成";
+  }
+}
+
+// 批量生成提示词
+async function batchExpandFromAssets() {
+  const selectedAssets = importedAssets.filter(a => a.selected);
+  if (selectedAssets.length === 0) {
+    showToast("请至少选择一项资产", "error");
+    return;
+  }
+
+  const promptCount = parseInt(document.getElementById("batchPromptCount").value);
+
+  // 构建发送数据（合并选择值和自定义值）
+  const assetsToSend = selectedAssets.map(a => ({
+    id: a.id,
+    name: a.name,
+    desc: a.desc,
+    type: a.type,
+    composition: getAssetValue(a, 'composition'),
+    lighting: getAssetValue(a, 'lighting'),
+    style: getAssetValue(a, 'style'),
+    selected: a.selected
+  }));
+
+  // 禁用按钮，显示进度
+  const btn = document.getElementById("btnBatchExpand");
+  const btnBack = document.getElementById("btnBack");
+  const statusEl = document.getElementById("matchStatus");
+  btn.disabled = true;
+  btnBack.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span> 生成中...';
+  statusEl.innerHTML = '<span style="color:var(--orange)">⏳ 正在生成提示词，请勿离开...</span>';
+
+  try {
+    const resp = await fetch(`${API_BASE}/v1/prompts/batch-expand`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ assets: assetsToSend, count: promptCount }),
+    });
+
+    if (!resp.ok) {
+      const err = await resp.json();
+      throw new Error(err.detail || "生成失败");
+    }
+
+    const data = await resp.json();
+    generatedPrompts = data.prompts;
+    groupedPrompts = data.grouped;  // 保存分组数据
+    showToast(`成功生成 ${generatedPrompts.length} 条提示词`, "success");
+
+    // 关闭匹配页面，返回主页面显示提示词
+    closeMatchPage();
+    renderPrompts();
+    document.getElementById("btnGenerate").disabled = false;
+  } catch (err) {
+    showToast(err.message, "error");
+    statusEl.innerHTML = '为导入的人物和场景配置构图、光影、风格';
+  } finally {
+    btn.disabled = false;
+    btnBack.disabled = false;
+    btn.innerHTML = "✨ 批量生成提示词";
+  }
+}
+
+// 确认并生成
+function confirmAndGenerate() {
+  batchGenerateFromMatch();
+}
+
+</script>
+</body>
+</html>
