@@ -31,6 +31,10 @@ LLM_API_KEY="your-api-key"
 LLM_API_BASE_URL="https://api.openai.com/v1"
 LLM_MODEL="gpt-4o"
 ```
+API Key 创建 / 管理地址：
+https://console.ucloud.cn/modelverse/experience/api-key
+模型控制台入口：
+https://console.ucloud.cn/modelverse
 
 支持的 LLM 模型：OpenAI GPT 系列、DeepSeek、通义千问等兼容 OpenAI API 格式的大模型。
 
